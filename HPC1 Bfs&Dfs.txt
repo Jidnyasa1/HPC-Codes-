@@ -1,0 +1,118 @@
+%%writefile bfs_dfs.cpp                                            
+#include <iostream>
+#include <vector>
+#include <queue>
+#include <omp.h>
+#include <chrono>
+using namespace std;
+using namespace chrono;
+
+vector<int> graph[50];
+bool visited[50];
+
+// -------- Parallel BFS --------
+void BFS(int start) {
+    queue<int> q;
+    q.push(start);
+    visited[start] = true;
+
+    while (!q.empty()) {
+        int node = q.front();
+        q.pop();
+        cout << node << " ";
+
+        #pragma omp parallel for
+        for (int i = 0; i < graph[node].size(); i++) {
+            int next = graph[node][i];
+
+            if (!visited[next]) {
+                #pragma omp critical
+                {
+                    if (!visited[next]) {
+                        visited[next] = true;
+                        q.push(next);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// -------- Parallel DFS --------
+void DFS(int node) {
+
+    bool alreadyVisited;
+
+    // Safe check
+    #pragma omp critical
+    {
+        alreadyVisited = visited[node];
+        if (!visited[node]) {
+            visited[node] = true;
+            cout << node << " ";
+        }
+    }
+
+    // ✅ return OUTSIDE OpenMP
+    if (alreadyVisited) return;
+
+    #pragma omp parallel for
+    for (int i = 0; i < graph[node].size(); i++) {
+        int next = graph[node][i];
+        DFS(next);
+    }
+}
+
+// -------- Main --------
+int main() {
+    int n, e, u, v, start;
+
+    cout << "Enter number of nodes and edges: ";
+    cin >> n >> e;
+
+    cout << "Enter edges:\n";
+    for (int i = 0; i < e; i++) {
+        cin >> u >> v;
+        graph[u].push_back(v);
+        graph[v].push_back(u);
+    }
+
+    cout << "Enter starting node: ";
+    cin >> start;
+
+    // -------- BFS Time --------
+    auto t1 = high_resolution_clock::now();
+    cout << "\nBFS Traversal: ";
+    BFS(start);
+    auto t2 = high_resolution_clock::now();
+
+    // Reset visited
+    for (int i = 0; i < n; i++) visited[i] = false;
+
+    // -------- DFS Time --------
+    auto t3 = high_resolution_clock::now();
+    cout << "\nDFS Traversal: ";
+    DFS(start);
+    auto t4 = high_resolution_clock::now();
+
+    // -------- Print Time --------
+    cout << "\n\nBFS Time: "
+         << duration_cast<microseconds>(t2 - t1).count()
+         << " microseconds";
+
+    cout << "\nDFS Time: "
+         << duration_cast<microseconds>(t4 - t3).count()
+         << " microseconds";
+
+    return 0;
+}
+
+command1:-> !g++ -fopenmp bfs_dfs.cpp -o bfs_dfs
+command2:-> !./bfs_dfs
+three:-> Enter number of nodes and edges: 5 4
+Enter edges:
+0 1
+0 2
+1 3
+2 4
+Enter starting node: 0
